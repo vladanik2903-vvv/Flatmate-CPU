@@ -22,7 +22,8 @@ nav button{flex:1;background:none;font-size:13px;padding:8px 0}nav .on{backgroun
 </style></head><body>
 <main id="m">Loading…</main><nav id="n"></nav><div id="t" role="status"></div>
 <script>
-let db=null,items=[],ready=false,tab='Home',status='Connecting…',me='',cfg=null,sha=null,queue=[],chain=Promise.resolve(),quiet=false;
+window.onerror=m=>alert('App error: '+m);
+let db=null,items=[],ready=false,tab='Home',status='',me='',cfg=null,sha=null,queue=[],chain=Promise.resolve(),quiet=false;
 try{me=localStorage.getItem('me')||'';cfg=JSON.parse(localStorage.getItem('cfg'));quiet=!!localStorage.getItem('quiet')}catch(e){}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -56,7 +57,7 @@ const views={
 Me(){const p=prof(me);if(!p)return '';return card('My profile',`<p style="text-align:center">${av(me,'big')}<br>${esc(p.title)}</p>
 <input id="pn" value="${esc(p.title)}" aria-label="Display name"><div class="r">My colour <input id="pc" type="color" value="${esc(p.color)}" style="width:60px;height:40px;padding:2px"></div>${btn('saveme','','Save','p')}
 <p>Photo<input id="ph" type="file" accept="image/*"></p>${p.photo?btn('nophoto','','Use initials instead'):''}
-<p>${btn('mute','',quiet?'Sounds: off':'Sounds: on')} ${btn('who','','Switch flatmate')} ${btn('out','','Disconnect this device')}</p>`)},
+<p>${btn('mute','',quiet?'Sounds: off':'Sounds: on')} ${btn('invite','','Invite a flatmate','p')} ${btn('who','','Switch flatmate')} ${btn('out','','Disconnect this device')}</p>`)},
 Home(){const t=of('task'),week=of('done').filter(d=>d.at>=since('Weekly')),count={};week.forEach(d=>count[d.by]=(count[d.by]||0)+1);
 const room=x=>esc(prof(me)&&items.find(i=>i.id===x.room)?.title||''),open=t.filter(x=>!doneFor(x));
 return card('Who did how much this week',of('profile').map(p=>row(av(p.id)+' '+esc(p.title),'',`<b>${count[p.id]||0}</b>`)).join(''))
@@ -77,7 +78,7 @@ function render(){
   const app=db&&prof(me);
   $('n').innerHTML=app?Object.keys(views).filter(v=>v!=='Me').map(v=>btn('tab',v,v,v===tab?'on':'')).join(''):'';
   const head=`<div class="r"><div class="g"><h1>Flatmate CPU</h1><small>Three flatmates. One operating system. Zero excuses.</small></div>${app?btn('tab','Me',av(me)):''}</div><small>${esc(status)}</small>`;
-  $('m').innerHTML=head+(app?views[tab]():!ready?card('Booting…',''):!db?card('Connect our flat','<input id="repo" placeholder="username/flatmate-data"><p><input id="tok" type="password" placeholder="Secret token"></p>'+btn('connect','','Connect','p'))
+  $('m').innerHTML=head+(app?views[tab]():!ready?card('Booting…',''):!db?card('Connect our flat','<input id="repo" placeholder="username/flatmate-data"><p><input id="tok" type="password" placeholder="Secret token or invite link"></p>'+btn('connect','','Connect','p'))
   :card('Who’s logging in?',of('profile').map(p=>row(av(p.id)+' '+esc(p.title),'',btn('pick',p.id,'That’s me','p'))).join('')+(of('profile').length<3?'<input id="name" placeholder="New flatmate’s name"><p>'+btn('name','','Create profile','p')+'</p>':'')));
   for(const k in keep)if($(k)&&keep[k])$(k).value=keep[k];if(f&&$(f))$(f).focus();
 }
@@ -87,6 +88,7 @@ const list=d=>Object.entries(d).map(([id,v])=>({...v,id}));
 async function read(){
   const res=await gh('/contents/data.json');
   if(res.status===404)return{data:{}};
+  if(res.status===403)throw new Error('The token needs Contents: Read and write.');
   if(!res.ok)throw new Error('GitHub error '+res.status);
   const j=await res.json();
   return{sha:j.sha,data:JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\n/g,'')),c=>c.charCodeAt(0))))};
@@ -109,12 +111,12 @@ async function load(){
   try{const x=await read();if(x.sha!==sha&&!queue.length){sha=x.sha;items=list(x.data);render()}}catch(e){status='Cannot reach GitHub';render()}
 }
 async function init(){
-  try{const res=await gh('');if(!res.ok)throw new Error('Check the repository name and token.');
+  try{const res=await gh('');if(!res.ok)throw new Error(res.status===401?'GitHub rejected the token. Copy it again.':res.status===404?'Repository not found. Check the name, and that the token includes it.':'GitHub error '+res.status);
     if(!(await res.json()).private)throw new Error('The data repository must be Private.');
     const x=await read();sha=x.sha;items=list(x.data);
     db={doc:p=>{const id=p.split('/')[1];return{set:d=>change(id,d),delete:()=>change(id,null)}}};
-    try{localStorage.setItem('cfg',JSON.stringify(cfg))}catch(e){}status='Connected'}
-  catch(e){status=e.message}
+    try{localStorage.setItem('cfg',JSON.stringify(cfg))}catch(e){}status='Connected (version 3)'}
+  catch(e){status='⚠️ '+e.message;alert(status)}
   ready=true;render();
 }
 setInterval(()=>{if(db&&!document.hidden)load()},20000);
@@ -127,7 +129,9 @@ async function seed(){
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const {a,id}=b.dataset,it=items.find(i=>i.id===id);
   if(a==='tab'){tab=id;$('m').innerHTML='';render()}
-  else if(a==='connect'){cfg={repo:$('repo').value.trim().replace(/^https:\/\/github\.com\//,''),token:$('tok').value.trim()};await init()}
+  else if(a==='invite'){const link=location.origin+location.pathname+'#join='+btoa(cfg.repo+'|'+cfg.token);
+    try{if(navigator.share)await navigator.share({url:link});else{await navigator.clipboard.writeText(link);alert('Invite link copied. Send it privately.')}}catch(e){}}
+  else if(a==='connect'){const pasted=$('tok').value.includes('#join=')&&readInvite($('tok').value);if(pasted){cfg=pasted;status='Checking…';render();await init();return}cfg={repo:$('repo').value.trim().replace(/^https:\/\/github\.com\//,''),token:$('tok').value.replace(/[^A-Za-z0-9_]/g,'')};cfg.repo=cfg.repo.replace(/\s/g,'').replace(/\/+$/,'');status='Checking…';render();await init()}
   else if(a==='out'){try{localStorage.removeItem('cfg');localStorage.removeItem('me')}catch(e){}location.reload()}
   else if(a==='who')setMe('');
   else if(a==='pick')setMe(id);
@@ -163,5 +167,12 @@ document.addEventListener('change',async e=>{
   catch(err){status='Photo upload failed.';render()}
 });
 render();
-if(cfg)init();else{ready=true;render()}
+function readInvite(t){try{const [repo,token]=atob(t.split('#join=')[1].trim()).split('|');return repo&&token?{repo,token}:null}catch(e){return null}}
+function start(){
+  const inv=location.hash.startsWith('#join=')&&readInvite(location.hash);
+  if(inv){cfg=inv;history.replaceState(null,'',location.pathname+location.search)}
+  if(cfg){status='Checking…';render();init()}else{ready=true;render()}
+}
+window.addEventListener('hashchange',start);
+start();
 </script></body></html>
