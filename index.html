@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flatmate CPU</title>
+<meta name="claude:search" content="Three flatmates, one operating system: profiles with avatars and a playful feel. A shared household app for flatmates. Tick off cleaning tasks by room, keep a shopping list, report repairs and leave notes. Soft lavender mobile design with bottom navigation.">
+<style>
+:root{color-scheme:light;--bg:#f8f5f0;--card:#fff;--ink:#35324a;--mute:#77748a;--lav:#8a7bc0;--soft:#ece8f7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#1d1b26;--card:#292636;--ink:#eeebf7;--mute:#aaa6bd;--lav:#a899dc;--soft:#373249}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1d1b26;--card:#292636;--ink:#eeebf7;--mute:#aaa6bd;--lav:#a899dc;--soft:#373249}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px 16px 90px}
+.c{background:var(--card);border-radius:18px;padding:14px;margin:12px 0;box-shadow:0 2px 10px #0001}
+.r{display:flex;gap:8px;align-items:center;margin:8px 0}.g{flex:1;min-width:0;overflow-wrap:anywhere}
+small{color:var(--mute);display:block}h1{font-size:22px}h3{margin:0 0 6px;font-size:16px}
+input,select,button{font:inherit;color:var(--ink);background:var(--soft);border:0;border-radius:10px;padding:8px 10px;min-width:0}
+input{width:100%}button{cursor:pointer}.p{background:var(--lav);color:#fff}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;background:none;font-size:13px;padding:8px 0}nav .on{background:var(--soft)}
+.a{width:30px;height:30px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;flex:none;text-shadow:0 0 3px #000a}.a.big{width:96px;height:96px;font-size:32px}
+#t{position:fixed;left:16px;right:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px));text-align:center;background:var(--lav);color:#fff;border-radius:14px;padding:12px;animation:pop .4s}#t:empty{display:none}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+</style></head><body>
+<main id="m">Loading…</main><nav id="n"></nav><div id="t" role="status"></div>
+<script>
+let db=null,items=[],ready=false,tab='Home',status='Connecting…',me='',cfg=null,sha=null,queue=[],chain=Promise.resolve(),quiet=false;
+try{me=localStorage.getItem('me')||'';cfg=JSON.parse(localStorage.getItem('cfg'));quiet=!!localStorage.getItem('quiet')}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const of=t=>items.filter(i=>i.type===t).sort((a,b)=>a.at-b.at);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const when=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+function since(f){const d=new Date();d.setHours(0,0,0,0);if(f==='Weekly')d.setDate(d.getDate()-(d.getDay()+6)%7);if(f==='Monthly')d.setDate(1);return +d}
+const doneFor=t=>of('done').filter(d=>d.task===t.id&&d.at>=since(t.freq)).pop();
+async function save(id,data){
+  if(!db){const i=items.findIndex(x=>x.id===id);const v={...data,id};i<0?items.push(v):items[i]=v;return render()}
+  try{await db.doc('items/'+id).set(data)}catch(e){status='Could not save. You may only have view access.';render()}
+}
+async function del(id){
+  if(!db){items=items.filter(x=>x.id!==id);return render()}
+  try{await db.doc('items/'+id).delete()}catch(e){status='Could not delete.';render()}
+}
+const btn=(a,id,label,cls='')=>`<button class="${cls}" data-a="${a}" data-id="${esc(id)}">${label}</button>`;
+const card=(h,body)=>`<div class="c"><h3>${h}</h3>${body}</div>`;
+const form=(k,ph,extra='')=>`<div class="r"><div class="g"><input id="in-${k}" placeholder="${ph}"></div>${extra}${btn('add',k,'Add','p')}</div>`;
+const sel=(id,list)=>`<select id="${id}">${list.map(o=>`<option>${o}</option>`).join('')}</select>`;
+const row=(main,sub,actions)=>`<div class="r"><div class="g">${main}<small>${sub}</small></div>${actions}</div>`;
+const prof=id=>items.find(i=>i.id===id&&i.type==='profile');
+const nm=id=>esc(prof(id)?.title??id);
+function av(id,big=''){const p=prof(id),n=p?.title??id,c=/^#[0-9a-f]{6}$/i.test(p?.color)?p.color:'#8a7bc0';
+return p?.photo?.startsWith('data:image/')?`<img class="a ${big}" alt="${esc(n)}" src="${esc(p.photo)}">`:`<span class="a ${big}" style="background:${c}">${esc(String(n).split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase())}</span>`}
+const empty=t=>`<small>${t}</small>`;
+let tt;function cheer(){const m=['Task terminated. Nice.','CPU load reduced.','Clean.exe ran successfully.','Your flatmates felt that.','Zero excuses, one less chore.'];
+$('t').textContent=m[Math.random()*m.length|0];clearTimeout(tt);tt=setTimeout(()=>$('t').textContent='',2500);
+if(!quiet)try{const c=new AudioContext();[660,880].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;g.gain.value=.06;o.connect(g);g.connect(c.destination);o.start(i*.1);o.stop(i*.1+.1)});setTimeout(()=>c.close(),500)}catch(e){}}
+const views={
+Me(){const p=prof(me);if(!p)return '';return card('My profile',`<p style="text-align:center">${av(me,'big')}<br>${esc(p.title)}</p>
+<input id="pn" value="${esc(p.title)}" aria-label="Display name"><div class="r">My colour <input id="pc" type="color" value="${esc(p.color)}" style="width:60px;height:40px;padding:2px"></div>${btn('saveme','','Save','p')}
+<p>Photo<input id="ph" type="file" accept="image/*"></p>${p.photo?btn('nophoto','','Use initials instead'):''}
+<p>${btn('mute','',quiet?'Sounds: off':'Sounds: on')} ${btn('who','','Switch flatmate')} ${btn('out','','Disconnect this device')}</p>`)},
+Home(){const t=of('task'),week=of('done').filter(d=>d.at>=since('Weekly')),count={};week.forEach(d=>count[d.by]=(count[d.by]||0)+1);
+const room=x=>esc(prof(me)&&items.find(i=>i.id===x.room)?.title||''),open=t.filter(x=>!doneFor(x));
+return card('Who did how much this week',of('profile').map(p=>row(av(p.id)+' '+esc(p.title),'',`<b>${count[p.id]||0}</b>`)).join(''))
++card(`Still to do (${open.length})`,open.map(x=>row(esc(x.title),room(x)+' · '+x.freq,btn('do',x.id,'I did it'))).join('')||empty(t.length?'All done. Suspiciously productive.':'Add tasks on the Rooms tab.'))
++card('Done this week',week.reverse().map(d=>{const x=items.find(i=>i.id===d.task);return row(av(d.by)+' '+nm(d.by)+': '+esc(d.title),(x?room(x)+' · ':'')+when(d.at),btn('del',d.id,'✕'))}).join('')||empty('No chores logged yet.'))
++card('Did something else?','<input id="other" placeholder="e.g. took out the trash"><p>'+btn('log','','Done!','p')+'</p>')
++card('Reminders',`${of('shop').filter(i=>!i.bought).length} things to buy<br>${of('issue').filter(i=>i.state!=='Resolved').length} unresolved issues`)},
+Rooms(){const rooms=of('room');return (!rooms.length&&ready?btn('seed','','Add Bathroom, Kitchen and Hallway','p'):'')
++rooms.map(r=>card(esc(r.title),of('task').filter(t=>t.room===r.id).map(t=>{const d=doneFor(t);return row(esc(t.title),t.freq+(d?' · '+av(d.by)+' '+nm(d.by)+', '+when(d.at):''),btn(d?'undo':'do',t.id,d?'✓':'○',d?'p':'')+btn('del',t.id,'✕'))}).join('')
++form(r.id,'New task',sel('f-'+r.id,['Weekly','Daily','Monthly','As needed']))+btn('rename',r.id,'Rename room to text above')+' '+btn('delroom',r.id,'Delete room'))).join('')
++card('New room',form('room','Room name'))},
+Shopping(){return card('Shopping list',form('shop','Product',sel('cat',['Kitchen','Bathroom','Cleaning','General','Other']))+of('shop').map(i=>row((i.bought?'<s>':'')+esc(i.title)+(i.bought?'</s>':''),esc(i.cat)+' · added by '+av(i.by)+' '+nm(i.by)+(i.bought?' · bought by '+av(i.bought)+' '+nm(i.bought):''),btn('buy',i.id,i.bought?'✓':'○')+btn('del',i.id,'✕'))).join('')||empty('The fridge dreams of snacks.'))},
+Issues(){return card('Household issues',form('issue','What is broken?')+'<input id="desc" placeholder="Details (optional)">'+of('issue').map(i=>row(esc(i.title),esc(i.desc)+' '+av(i.by)+' '+nm(i.by)+' · '+when(i.at),btn('state',i.id,i.state)+btn('del',i.id,'✕'))).join('')||empty('Nothing broken. Don’t jinx it.'))},
+Notes(){return card('Shared notes',form('note','Write a note')+of('note').reverse().map(i=>row(esc(i.title),av(i.by)+' '+nm(i.by)+' · '+when(i.at),btn('del',i.id,'✕'))).join('')||empty('No notes. Very mysterious.'))}
+};
+function render(){
+  const keep={};document.querySelectorAll('#m input:not([type=file]),#m select').forEach(e=>keep[e.id]=e.value);const f=document.activeElement?.id;
+  const app=db&&prof(me);
+  $('n').innerHTML=app?Object.keys(views).filter(v=>v!=='Me').map(v=>btn('tab',v,v,v===tab?'on':'')).join(''):'';
+  const head=`<div class="r"><div class="g"><h1>Flatmate CPU</h1><small>Three flatmates. One operating system. Zero excuses.</small></div>${app?btn('tab','Me',av(me)):''}</div><small>${esc(status)}</small>`;
+  $('m').innerHTML=head+(app?views[tab]():!ready?card('Booting…',''):!db?card('Connect our flat','<input id="repo" placeholder="username/flatmate-data"><p><input id="tok" type="password" placeholder="Secret token"></p>'+btn('connect','','Connect','p'))
+  :card('Who’s logging in?',of('profile').map(p=>row(av(p.id)+' '+esc(p.title),'',btn('pick',p.id,'That’s me','p'))).join('')+(of('profile').length<3?'<input id="name" placeholder="New flatmate’s name"><p>'+btn('name','','Create profile','p')+'</p>':'')));
+  for(const k in keep)if($(k)&&keep[k])$(k).value=keep[k];if(f&&$(f))$(f).focus();
+}
+function setMe(v){me=v;tab='Home';try{localStorage.setItem('me',v)}catch(e){}render()}
+const gh=(path,o={})=>fetch('https://api.github.com/repos/'+cfg.repo+path,{cache:'no-store',...o,headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json'}});
+const list=d=>Object.entries(d).map(([id,v])=>({...v,id}));
+async function read(){
+  const res=await gh('/contents/data.json');
+  if(res.status===404)return{data:{}};
+  if(!res.ok)throw new Error('GitHub error '+res.status);
+  const j=await res.json();
+  return{sha:j.sha,data:JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\n/g,'')),c=>c.charCodeAt(0))))};
+}
+async function flush(){
+  if(!queue.length)return;const ops=queue.splice(0);
+  for(let n=0;n<4;n++){
+    const {data,sha:old}=await read();
+    ops.forEach(([id,d])=>d?data[id]=d:delete data[id]);
+    let bin='';new TextEncoder().encode(JSON.stringify(data)).forEach(b=>bin+=String.fromCharCode(b));
+    const res=await gh('/contents/data.json',{method:'PUT',body:JSON.stringify({message:'update',content:btoa(bin),sha:old})});
+    if(res.ok){sha=(await res.json()).content.sha;status='Saved';if(!queue.length)items=list(data);return render()}
+    if(res.status!==409&&res.status!==422)break;
+  }
+  throw new Error('not saved');
+}
+function change(id,d){items=items.filter(i=>i.id!==id);if(d)items.push({...d,id});queue.push([id,d]);render();return chain=chain.catch(()=>{}).then(flush)}
+async function load(){
+  if(queue.length)return;
+  try{const x=await read();if(x.sha!==sha&&!queue.length){sha=x.sha;items=list(x.data);render()}}catch(e){status='Cannot reach GitHub';render()}
+}
+async function init(){
+  try{const res=await gh('');if(!res.ok)throw new Error('Check the repository name and token.');
+    if(!(await res.json()).private)throw new Error('The data repository must be Private.');
+    const x=await read();sha=x.sha;items=list(x.data);
+    db={doc:p=>{const id=p.split('/')[1];return{set:d=>change(id,d),delete:()=>change(id,null)}}};
+    try{localStorage.setItem('cfg',JSON.stringify(cfg))}catch(e){}status='Connected'}
+  catch(e){status=e.message}
+  ready=true;render();
+}
+setInterval(()=>{if(db&&!document.hidden)load()},20000);
+document.addEventListener('visibilitychange',()=>{if(db&&!document.hidden)load()});
+async function seed(){
+  const R={Bathroom:['Shower','Bathtub','Sink','Toilet','Mirror','Surfaces','Dust','Wash rugs','Floor'],Kitchen:['Countertops','Stovetop','Sink','Surfaces','Microwave','Take out rubbish','Replace rubbish bags','Sweep or vacuum','Mop floor'],Hallway:['Vacuum','Mop','Dust','Mirror','Organise shoes and belongings']};
+  let at=Date.now();
+  for(const [name,list] of Object.entries(R)){save('room-'+name,{type:'room',title:name,at:at++});for(let i=0;i<list.length;i++)save(`task-${name}-${i}`,{type:'task',room:'room-'+name,title:list[i],freq:'Weekly',at:at++})}
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;const {a,id}=b.dataset,it=items.find(i=>i.id===id);
+  if(a==='tab'){tab=id;$('m').innerHTML='';render()}
+  else if(a==='connect'){cfg={repo:$('repo').value.trim().replace(/^https:\/\/github\.com\//,''),token:$('tok').value.trim()};await init()}
+  else if(a==='out'){try{localStorage.removeItem('cfg');localStorage.removeItem('me')}catch(e){}location.reload()}
+  else if(a==='who')setMe('');
+  else if(a==='pick')setMe(id);
+  else if(a==='name'){const v=$('name').value.trim();if(!v)return;const k=uid();save(k,{type:'profile',title:v,color:'#8a7bc0',photo:'',at:Date.now()});setMe(k)}
+  else if(a==='log'){const v=$('other').value.trim();if(!v)return;$('other').value='';cheer();await save(uid(),{type:'done',task:'',title:v,by:me,at:Date.now()})}
+  else if(a==='mute'){quiet=!quiet;try{localStorage.setItem('quiet',quiet?'1':'')}catch(e){}render()}
+  else if(a==='saveme'||a==='nophoto'){const {id:_,...d}=prof(me);if(a==='nophoto')d.photo='';else{d.title=$('pn').value.trim()||d.title;d.color=$('pc').value}await save(me,d)}
+  else if(a==='who')setMe('');
+  else if(a==='seed'){b.disabled=true;await seed()}
+  else if(a==='add'){const box=$('in-'+id),v=box.value.trim();if(!v)return;box.value='';
+    const d={title:v,by:me,at:Date.now()};
+    if(id==='shop')Object.assign(d,{type:'shop',cat:$('cat').value,bought:''});
+    else if(id==='issue'){Object.assign(d,{type:'issue',desc:$('desc').value,state:'Open'});$('desc').value=''}
+    else if(id==='note'||id==='room')d.type=id;
+    else Object.assign(d,{type:'task',room:id,freq:$('f-'+id).value});
+    await save(uid(),d)}
+  else if(!it)return;
+  else if(a==='do')await save(uid(),{type:'done',task:id,title:it.title,by:me,at:Date.now()}),cheer();
+  else if(a==='undo')await del(doneFor(it).id);
+  else if(a==='del')await del(id);
+  else if(a==='delroom'){if(b.dataset.sure){for(const t of of('task').filter(t=>t.room===id))await del(t.id);await del(id)}else{b.dataset.sure=1;b.textContent='Tap again to delete'}}
+  else{const {id:_,...d}=it;
+    if(a==='rename'){const v=$('in-'+id).value.trim();if(!v)return;$('in-'+id).value='';d.title=v}
+    if(a==='buy')d.bought=d.bought?'':me;
+    if(a==='state')d.state={Open:'In progress','In progress':'Resolved',Resolved:'Open'}[d.state];
+    await save(id,d)}
+});
+document.addEventListener('change',async e=>{
+  if(e.target.id!=='ph'||!e.target.files[0])return;
+  try{const img=await createImageBitmap(e.target.files[0]),c=document.createElement('canvas'),m=Math.min(img.width,img.height);c.width=c.height=128;
+    c.getContext('2d').drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,128,128);
+    const {id:_,...d}=prof(me);await save(me,{...d,photo:c.toDataURL('image/jpeg',.8)})}
+  catch(err){status='Photo upload failed.';render()}
+});
+render();
+if(cfg)init();else{ready=true;render()}
+</script></body></html>
