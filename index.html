@@ -19,11 +19,21 @@ nav button{flex:1;background:none;font-size:13px;padding:8px 0}nav .on{backgroun
 .a{width:30px;height:30px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;flex:none;text-shadow:0 0 3px #000a}.a.big{width:96px;height:96px;font-size:32px}
 #t{position:fixed;left:16px;right:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px));text-align:center;background:var(--lav);color:#fff;border-radius:14px;padding:12px;animation:pop .4s}#t:empty{display:none}
 @keyframes pop{from{transform:scale(.6);opacity:0}}
+body{background:radial-gradient(circle at 0 0,color-mix(in srgb,var(--lav) 30%,transparent),transparent 55%),radial-gradient(circle at 100% 60%,color-mix(in srgb,var(--a2,#d9a56c) 30%,transparent),transparent 55%),var(--bg) fixed;min-height:100vh}
+.c,nav{background:color-mix(in srgb,var(--card) 68%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid color-mix(in srgb,#fff 35%,transparent)}
+.c{box-shadow:0 8px 28px color-mix(in srgb,var(--lav) 16%,transparent);border-radius:22px}
+button{min-height:40px;transition:transform .15s,background .3s}button:active{transform:scale(.92)}
+.p{background:var(--lav);box-shadow:0 0 14px color-mix(in srgb,var(--lav) 45%,transparent)}
+nav svg{display:block;margin:0 auto 2px;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}nav button{font-size:11px}
+.in .c{animation:up .45s both}@keyframes up{from{opacity:0;transform:translateY(12px)}}
+.bar{height:9px;border-radius:9px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--lav),var(--a2,#d9a56c));transition:width .6s}.in .bar i{animation:grow .9s}@keyframes grow{from{width:0}}
+.new{animation:pop .5s}.sw{width:16px;height:16px;border-radius:50%;display:inline-block;margin-right:3px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <main id="m">Loading…</main><nav id="n"></nav><div id="t" role="status"></div>
 <script>
 window.onerror=m=>alert('App error: '+m);
-let db=null,items=[],ready=false,tab='Home',status='',me='',cfg=null,sha=null,queue=[],chain=Promise.resolve(),quiet=false;
+let db=null,items=[],ready=false,tab='Home',status='',me='',cfg=null,sha=null,busy=false,queue=[],chain=Promise.resolve(),quiet=false;
 try{me=localStorage.getItem('me')||'';cfg=JSON.parse(localStorage.getItem('cfg'));quiet=!!localStorage.getItem('quiet')}catch(e){}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -34,7 +44,7 @@ function since(f){const d=new Date();d.setHours(0,0,0,0);if(f==='Weekly')d.setDa
 const doneFor=t=>of('done').filter(d=>d.task===t.id&&d.at>=since(t.freq)).pop();
 async function save(id,data){
   if(!db){const i=items.findIndex(x=>x.id===id);const v={...data,id};i<0?items.push(v):items[i]=v;return render()}
-  try{await db.doc('items/'+id).set(data)}catch(e){status='Could not save. You may only have view access.';render()}
+  try{await db.doc('items/'+id).set(data)}catch(e){status='⚠️ Not saved. Please try again.';render()}
 }
 async function del(id){
   if(!db){items=items.filter(x=>x.id!==id);return render()}
@@ -53,30 +63,61 @@ const empty=t=>`<small>${t}</small>`;
 let tt;function cheer(){const m=['Task terminated. Nice.','CPU load reduced.','Clean.exe ran successfully.','Your flatmates felt that.','Zero excuses, one less chore.'];
 $('t').textContent=m[Math.random()*m.length|0];clearTimeout(tt);tt=setTimeout(()=>$('t').textContent='',2500);
 if(!quiet)try{const c=new AudioContext();[660,880].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;g.gain.value=.06;o.connect(g);g.connect(c.destination);o.start(i*.1);o.stop(i*.1+.1)});setTimeout(()=>c.close(),500)}catch(e){}}
+const TH={'Lavender':['#7462ad','#7f9bbd','#f8f5f0','#1d1b26'],'Dusty Rose':['#a5556d','#efd577','#fbf3e8','#271c20'],'Electric Contrast':['#1e3fae','#d9263c','#edf3fc','#0f1430'],'Tangerine & Blue':['#a84d10','#233566','#f5ede0','#14192a'],'Burgundy Mood':['#7b1f3e','#c27d8d','#fbf7ef','#241219'],'Sage & Terracotta':['#3f6a46','#bd6241','#f2f3e9','#172119']};
+function theme(){const p=prof(me)||{},t=TH[p.th]||TH.Lavender,dk=p.mode==='Dark'||(p.mode!=='Light'&&window.matchMedia?.('(prefers-color-scheme: dark)').matches),h=document.documentElement;if(!h)return;
+const v={lav:t[0],a2:t[1],bg:t[dk?3:2],ink:dk?'#f3f0f6':'#2d2933',mute:dk?'#bcb6c6':'#625d6b',card:dk?'#35303f':'#ffffff',soft:`color-mix(in srgb,${t[0]} ${dk?34:14}%,${dk?'#24212c':'#fff'})`};
+for(const k in v)h.style.setProperty('--'+k,v[k]);h.style.colorScheme=dk?'dark':'light'}
+const DUTY=['Bathroom','Kitchen','Hallway'];
+const monday=t=>{const d=new Date(t);d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return +d};
+const rota=()=>items.find(i=>i.id==='rota');
+const week=()=>((Math.round((monday(Date.now())-rota().start)/6048e5)%3)+3)%3;
+const dutyOf=i=>DUTY[(i+week())%3];
+const resp=t=>{if(!rota()||!t.duty)return '';return rota().order.find((p,i)=>p&&dutyOf(i)===t.duty)||''};
+const who=t=>t.duty?t.duty+' duty'+(resp(t)?': '+nm(resp(t)):''):'Extra task';
+const bar=(n,m)=>`<div class="bar"><i style="width:${m?n/m*100:0}%"></i></div>`;
+let editing='',popId='';
+const txt=i=>editing===i.id?`<input id="ed" value="${esc(i.title)}">`:esc(i.title);
+const pen=i=>btn('edit',i.id,editing===i.id?'Save':'✎');
+function rotaCard(){const R=rota(),P=of('profile'),need=of('task').filter(t=>t.duty).length<13;
+const setup=need?'<p>'+btn('setup','','Add the rotation tasks','p')+'</p>':'';
+const pick=[0,1,2].map(i=>`<div class="r">Person ${i+1}<select id="r${i}" class="g"><option value="">Not joined yet</option>${P.map(p=>`<option value="${esc(p.id)}" ${p.id===(R?R.order[i]:P[i]?.id)?'selected':''}>${esc(p.title)}</option>`).join('')}</select></div>`).join('')+btn('rota','',R?'Save order':'Start rotation this week','p');
+if(!R)return card('Cleaning rotation',pick+setup);
+return card(`This week · Week ${week()+1} of 3`,[0,1,2].map(i=>{const t=of('task').filter(t=>t.duty===dutyOf(i)),n=t.filter(doneFor).length,p=R.order[i];return row((p?av(p)+' '+nm(p):'Person '+(i+1))+' → <b>'+dutyOf(i)+'</b>'+bar(n,t.length),n+' of '+t.length+' done','')}).join('')+setup+'<details><summary>Change who is who</summary>'+pick+'</details>')}
+async function setupRota(){
+const L={Bathroom:[['Bathroom',3,'Clean the toilet'],['Bathroom',0,'Clean the shower cabin'],['Bathroom',1,'Clean the bathtub, if present'],['Bathroom',2,'Clean the bathroom sink'],['Bathroom',4,'Clean the bathroom mirror']],
+Kitchen:[['Kitchen',0,'Wipe kitchen surfaces and countertops'],['Kitchen',7,'Vacuum the kitchen floor'],['Kitchen',8,'Mop the kitchen floor'],['Kitchen',5,'Take out the rubbish'],['Kitchen',9,'Wash kitchen towels and cloths','As needed']],
+Hallway:[['Hallway',0,'Vacuum the hallway'],['Hallway',1,'Mop the hallway floor'],['Bathroom',8,'Mop the bathroom floor']]};
+let at=Date.now();const jobs=[];
+for(const [duty,list] of Object.entries(L))for(const [room,n,title,freq] of list){
+ let rm=of('room').find(x=>x.id==='room-'+room||x.title===room);
+ if(!rm){rm={id:'room-'+room,type:'room',title:room,at:at++};const {id,...d}=rm;jobs.push(save(id,d))}
+ const id=`task-${room}-${n}`,old=items.find(i=>i.id===id),{id:_,...d}=old||{type:'task',room:rm.id,at:at++};
+ jobs.push(save(id,{...d,title,freq:freq||d.freq||'Weekly',duty}))}
+await Promise.all(jobs)}
 const views={
 Me(){const p=prof(me);if(!p)return '';return card('My profile',`<p style="text-align:center">${av(me,'big')}<br>${esc(p.title)}</p>
 <input id="pn" value="${esc(p.title)}" aria-label="Display name"><div class="r">My colour <input id="pc" type="color" value="${esc(p.color)}" style="width:60px;height:40px;padding:2px"></div>${btn('saveme','','Save','p')}
 <p>Photo<input id="ph" type="file" accept="image/*"></p>${p.photo?btn('nophoto','','Use initials instead'):''}
-<p>${btn('mute','',quiet?'Sounds: off':'Sounds: on')} ${btn('invite','','Invite a flatmate','p')} ${btn('who','','Switch flatmate')} ${btn('out','','Disconnect this device')}</p>`)},
+<p>${btn('mute','',quiet?'Sounds: off':'Sounds: on')} <h3>Theme</h3>${Object.entries(TH).map(([n,t])=>btn('theme',n,`<span class="sw" style="background:${t[0]}"></span><span class="sw" style="background:${t[1]}"></span><span class="sw" style="background:${t[2]}"></span> ${n}`,(p.th||'Lavender')===n?'p':'')).join(' ')}<p>Appearance: ${['Auto','Light','Dark'].map(m=>btn('mode',m,m,(p.mode||'Auto')===m?'p':'')).join(' ')}</p>${btn('invite','','Invite a flatmate','p')} ${btn('who','','Switch flatmate')} ${btn('out','','Disconnect this device')}</p>`)},
 Home(){const t=of('task'),week=of('done').filter(d=>d.at>=since('Weekly')),count={};week.forEach(d=>count[d.by]=(count[d.by]||0)+1);
 const room=x=>esc(prof(me)&&items.find(i=>i.id===x.room)?.title||''),open=t.filter(x=>!doneFor(x));
-return card('Who did how much this week',of('profile').map(p=>row(av(p.id)+' '+esc(p.title),'',`<b>${count[p.id]||0}</b>`)).join(''))
-+card(`Still to do (${open.length})`,open.map(x=>row(esc(x.title),room(x)+' · '+x.freq,btn('do',x.id,'I did it'))).join('')||empty(t.length?'All done. Suspiciously productive.':'Add tasks on the Rooms tab.'))
-+card('Done this week',week.reverse().map(d=>{const x=items.find(i=>i.id===d.task);return row(av(d.by)+' '+nm(d.by)+': '+esc(d.title),(x?room(x)+' · ':'')+when(d.at),btn('del',d.id,'✕'))}).join('')||empty('No chores logged yet.'))
-+card('Did something else?','<input id="other" placeholder="e.g. took out the trash"><p>'+btn('log','','Done!','p')+'</p>')
+return rotaCard()+card('Who did how much this week',of('profile').map(p=>row(av(p.id)+' '+esc(p.title),'',`<b>${count[p.id]||0}</b>`)).join(''))
++card(`Still to do (${open.length})`,open.map(x=>row(esc(x.title),who(x)+' · '+x.freq,btn('do',x.id,'I did it',resp(x)===me?'p':''))).join('')||empty(t.length?'All done. Suspiciously productive.':'Add tasks on the Rooms tab.'))
++card('Done this week',week.reverse().map(d=>{const x=items.find(i=>i.id===d.task);return row(av(d.by)+' '+nm(d.by)+': '+esc(d.title),(x?room(x)+' · ':'')+(d.resp?'duty of '+nm(d.resp)+' · ':'')+when(d.at),btn('del',d.id,'✕'))}).join('')||empty('No chores logged yet.'))
++card('History',`<details><summary>All completed chores (${of('done').length})</summary>${of('profile').map(p=>row(av(p.id)+' '+esc(p.title),'',of('done').filter(d=>d.by===p.id).length+' total')).join('')}${of('done').reverse().slice(0,100).map(d=>row(nm(d.by)+': '+esc(d.title),when(d.at)+(d.resp?' · duty of '+nm(d.resp):''),'')).join('')}</details>`)+card('Did something else?','<input id="other" placeholder="e.g. took out the trash"><p>'+btn('log','','Done!','p')+'</p>')
 +card('Reminders',`${of('shop').filter(i=>!i.bought).length} things to buy<br>${of('issue').filter(i=>i.state!=='Resolved').length} unresolved issues`)},
 Rooms(){const rooms=of('room');return (!rooms.length&&ready?btn('seed','','Add Bathroom, Kitchen and Hallway','p'):'')
-+rooms.map(r=>card(esc(r.title),of('task').filter(t=>t.room===r.id).map(t=>{const d=doneFor(t);return row(esc(t.title),t.freq+(d?' · '+av(d.by)+' '+nm(d.by)+', '+when(d.at):''),btn(d?'undo':'do',t.id,d?'✓':'○',d?'p':'')+btn('del',t.id,'✕'))}).join('')
++rooms.map(r=>card(esc(r.title),of('task').filter(t=>t.room===r.id).map(t=>{const d=doneFor(t);return row(txt(t),who(t)+' · '+t.freq+(d?' · done by '+av(d.by)+' '+nm(d.by)+', '+when(d.at):''),pen(t)+btn(d?'undo':'do',t.id,d?'✓':'○',d?(popId===t.id?'p new':'p'):'')+btn('del',t.id,'✕'))}).join('')
 +form(r.id,'New task',sel('f-'+r.id,['Weekly','Daily','Monthly','As needed']))+btn('rename',r.id,'Rename room to text above')+' '+btn('delroom',r.id,'Delete room'))).join('')
 +card('New room',form('room','Room name'))},
-Shopping(){return card('Shopping list',form('shop','Product',sel('cat',['Kitchen','Bathroom','Cleaning','General','Other']))+of('shop').map(i=>row((i.bought?'<s>':'')+esc(i.title)+(i.bought?'</s>':''),esc(i.cat)+' · added by '+av(i.by)+' '+nm(i.by)+(i.bought?' · bought by '+av(i.bought)+' '+nm(i.bought):''),btn('buy',i.id,i.bought?'✓':'○')+btn('del',i.id,'✕'))).join('')||empty('The fridge dreams of snacks.'))},
-Issues(){return card('Household issues',form('issue','What is broken?')+'<input id="desc" placeholder="Details (optional)">'+of('issue').map(i=>row(esc(i.title),esc(i.desc)+' '+av(i.by)+' '+nm(i.by)+' · '+when(i.at),btn('state',i.id,i.state)+btn('del',i.id,'✕'))).join('')||empty('Nothing broken. Don’t jinx it.'))},
-Notes(){return card('Shared notes',form('note','Write a note')+of('note').reverse().map(i=>row(esc(i.title),av(i.by)+' '+nm(i.by)+' · '+when(i.at),btn('del',i.id,'✕'))).join('')||empty('No notes. Very mysterious.'))}
+Shopping(){return card('Shopping list',form('shop','Product',sel('cat',['Kitchen','Bathroom','Cleaning','General','Other']))+of('shop').map(i=>row((i.bought?'<s>':'')+txt(i)+(i.bought?'</s>':''),esc(i.cat)+' · added by '+av(i.by)+' '+nm(i.by)+(i.bought?' · bought by '+av(i.bought)+' '+nm(i.bought):''),pen(i)+btn('buy',i.id,i.bought?'✓':'○')+btn('del',i.id,'✕'))).join('')||empty('The fridge dreams of snacks.'))},
+Issues(){return card('Household issues',form('issue','What is broken?')+'<input id="desc" placeholder="Details (optional)">'+of('issue').map(i=>row(txt(i),esc(i.desc)+' '+av(i.by)+' '+nm(i.by)+' · '+when(i.at),pen(i)+btn('state',i.id,i.state)+btn('del',i.id,'✕'))).join('')||empty('Nothing broken. Don’t jinx it.'))},
+Notes(){return card('Shared notes',form('note','Write a note')+of('note').reverse().map(i=>row(txt(i),av(i.by)+' '+nm(i.by)+' · '+when(i.at),pen(i)+btn('del',i.id,'✕'))).join('')||empty('No notes. Very mysterious.'))}
 };
 function render(){
   const keep={};document.querySelectorAll('#m input:not([type=file]),#m select').forEach(e=>keep[e.id]=e.value);const f=document.activeElement?.id;
-  const app=db&&prof(me);
-  $('n').innerHTML=app?Object.keys(views).filter(v=>v!=='Me').map(v=>btn('tab',v,v,v===tab?'on':'')).join(''):'';
+  const app=db&&prof(me);theme();
+  $('n').innerHTML=app?Object.keys(views).filter(v=>v!=='Me').map(v=>btn('tab',v,`<svg viewBox="0 0 24 24"><path d="${{Home:'M3 11l9-8 9 8M5 10v10h14V10',Rooms:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',Shopping:'M5 8h14l-1 12H6zM9 8a3 3 0 016 0',Issues:'M12 3l10 18H2zM12 10v5M12 18v.01',Notes:'M6 3h9l4 4v14H6zM9 11h7M9 15h7'}[v]}"/></svg>${v}`,v===tab?'on':'')).join(''):'';
   const head=`<div class="r"><div class="g"><h1>Flatmate CPU</h1><small>Three flatmates. One operating system. Zero excuses.</small></div>${app?btn('tab','Me',av(me)):''}</div><small>${esc(status)}</small>`;
   $('m').innerHTML=head+(app?views[tab]():!ready?card('Booting…',''):!db?card('Connect our flat','<input id="repo" placeholder="username/flatmate-data"><p><input id="tok" type="password" placeholder="Secret token or invite link"></p>'+btn('connect','','Connect','p'))
   :card('Who’s logging in?',of('profile').map(p=>row(av(p.id)+' '+esc(p.title),'',btn('pick',p.id,'That’s me','p'))).join('')+(of('profile').length<3?'<input id="name" placeholder="New flatmate’s name"><p>'+btn('name','','Create profile','p')+'</p>':'')));
@@ -100,14 +141,14 @@ async function flush(){
     ops.forEach(([id,d])=>d?data[id]=d:delete data[id]);
     let bin='';new TextEncoder().encode(JSON.stringify(data)).forEach(b=>bin+=String.fromCharCode(b));
     const res=await gh('/contents/data.json',{method:'PUT',body:JSON.stringify({message:'update',content:btoa(bin),sha:old})});
-    if(res.ok){sha=(await res.json()).content.sha;status='Saved';if(!queue.length)items=list(data);return render()}
+    if(res.ok){sha=(await res.json()).content.sha;status='Saved ✓';if(!queue.length)items=list(data);return render()}
     if(res.status!==409&&res.status!==422)break;
   }
   throw new Error('not saved');
 }
-function change(id,d){items=items.filter(i=>i.id!==id);if(d)items.push({...d,id});queue.push([id,d]);render();return chain=chain.catch(()=>{}).then(flush)}
+function change(id,d){items=items.filter(i=>i.id!==id);if(d)items.push({...d,id});queue.push([id,d]);status='Saving…';render();return chain=chain.catch(()=>{}).then(async()=>{busy=true;try{await flush()}catch(e){busy=false;sha=null;await load();status='⚠️ Not saved. Check your internet and try again.';render();alert(status);throw e}busy=false})}
 async function load(){
-  if(queue.length)return;
+  if(queue.length||busy)return;
   try{const x=await read();if(x.sha!==sha&&!queue.length){sha=x.sha;items=list(x.data);render()}}catch(e){status='Cannot reach GitHub';render()}
 }
 async function init(){
@@ -115,7 +156,7 @@ async function init(){
     if(!(await res.json()).private)throw new Error('The data repository must be Private.');
     const x=await read();sha=x.sha;items=list(x.data);
     db={doc:p=>{const id=p.split('/')[1];return{set:d=>change(id,d),delete:()=>change(id,null)}}};
-    try{localStorage.setItem('cfg',JSON.stringify(cfg))}catch(e){}status='Connected (version 3)'}
+    try{localStorage.setItem('cfg',JSON.stringify(cfg))}catch(e){}status='Connected (version 4)'}
   catch(e){status='⚠️ '+e.message;alert(status)}
   ready=true;render();
 }
@@ -128,7 +169,7 @@ async function seed(){
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const {a,id}=b.dataset,it=items.find(i=>i.id===id);
-  if(a==='tab'){tab=id;$('m').innerHTML='';render()}
+  if(a==='tab'){tab=id;$('m').innerHTML='';editing='';$('m').className='in';render();setTimeout(()=>$('m').className='',800)}
   else if(a==='invite'){const link=location.origin+location.pathname+'#join='+btoa(cfg.repo+'|'+cfg.token);
     try{if(navigator.share)await navigator.share({url:link});else{await navigator.clipboard.writeText(link);alert('Invite link copied. Send it privately.')}}catch(e){}}
   else if(a==='connect'){const pasted=$('tok').value.includes('#join=')&&readInvite($('tok').value);if(pasted){cfg=pasted;status='Checking…';render();await init();return}cfg={repo:$('repo').value.trim().replace(/^https:\/\/github\.com\//,''),token:$('tok').value.replace(/[^A-Za-z0-9_]/g,'')};cfg.repo=cfg.repo.replace(/\s/g,'').replace(/\/+$/,'');status='Checking…';render();await init()}
@@ -137,6 +178,10 @@ document.addEventListener('click',async e=>{
   else if(a==='pick')setMe(id);
   else if(a==='name'){const v=$('name').value.trim();if(!v)return;const k=uid();save(k,{type:'profile',title:v,color:'#8a7bc0',photo:'',at:Date.now()});setMe(k)}
   else if(a==='log'){const v=$('other').value.trim();if(!v)return;$('other').value='';cheer();await save(uid(),{type:'done',task:'',title:v,by:me,at:Date.now()})}
+  else if(a==='setup'){b.disabled=true;await setupRota()}
+  else if(a==='rota'){const order=[0,1,2].map(i=>$('r'+i).value),f=order.filter(Boolean);if(new Set(f).size!==f.length)return alert('Choose a different person for each place.');await save('rota',{type:'rota',order,start:rota()?.start||monday(Date.now()),at:Date.now()})}
+  else if(a==='theme'||a==='mode'){const {id:_,...d}=prof(me);d[a==='theme'?'th':'mode']=id;await save(me,d)}
+  else if(a==='edit'){const box=$('ed');if(editing===id){const v=box.value.trim();editing='';box.value='';if(v&&it){const {id:_,...d}=it;await save(id,{...d,title:v})}else render()}else{if(box)box.value='';editing=id;render()}}
   else if(a==='mute'){quiet=!quiet;try{localStorage.setItem('quiet',quiet?'1':'')}catch(e){}render()}
   else if(a==='saveme'||a==='nophoto'){const {id:_,...d}=prof(me);if(a==='nophoto')d.photo='';else{d.title=$('pn').value.trim()||d.title;d.color=$('pc').value}await save(me,d)}
   else if(a==='who')setMe('');
@@ -149,7 +194,7 @@ document.addEventListener('click',async e=>{
     else Object.assign(d,{type:'task',room:id,freq:$('f-'+id).value});
     await save(uid(),d)}
   else if(!it)return;
-  else if(a==='do')await save(uid(),{type:'done',task:id,title:it.title,by:me,at:Date.now()}),cheer();
+  else if(a==='do')await save(uid(),{type:'done',task:id,title:it.title,by:me,resp:resp(it),at:Date.now()}),popId=id,cheer();
   else if(a==='undo')await del(doneFor(it).id);
   else if(a==='del')await del(id);
   else if(a==='delroom'){if(b.dataset.sure){for(const t of of('task').filter(t=>t.room===id))await del(t.id);await del(id)}else{b.dataset.sure=1;b.textContent='Tap again to delete'}}
